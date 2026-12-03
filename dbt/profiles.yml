@@ -9,7 +9,9 @@ ats:
       dataset: ats
       location: US-CENTRAL1
       threads: 4
-      maximum_bytes_billed: 1000000000   # 1 GB per query; above that it fails, not bills
+      # 1 GB per query; above that it fails, not bills. Override for a one-off
+      # full build: DBT_MAX_BYTES_BILLED=5000000000 uv run dbt build
+      maximum_bytes_billed: "{{ env_var('DBT_MAX_BYTES_BILLED', '1000000000') | as_number }}"
       job_execution_timeout_seconds: 300
 
       
@@ -20,7 +22,7 @@ ats:
       dataset: ats
       location: US-CENTRAL1
       threads: 4
-      maximum_bytes_billed: 1000000000
+      maximum_bytes_billed: "{{ env_var('DBT_MAX_BYTES_BILLED', '1000000000') | as_number }}"
 
 
     bq_dev:
@@ -30,4 +32,4 @@ ats:
       dataset: ats_dev
       location: US-CENTRAL1
       threads: 4
-      maximum_bytes_billed: 1000000000
+      maximum_bytes_billed: "{{ env_var('DBT_MAX_BYTES_BILLED', '1000000000') | as_number }}"

@@ -9,6 +9,9 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 0},
+    # Bytes-billed guard for dbt. Scheduled runs use the default; raise it only
+    # when triggering a full build by hand ("Trigger" -> change the value).
+    params={"max_bytes_billed": 1000000000},
 ) as dag:
 
     extractor = BashOperator(
@@ -35,6 +38,7 @@ with DAG(
                 task_id="dbt_build", 
                 bash_command="uv run dbt build", 
                 cwd="/home/pi/ATS_elt/dbt/",
+                env={"DBT_MAX_BYTES_BILLED": "{{ params.max_bytes_billed }}"},
                 execution_timeout=pendulum.duration(minutes=30),
                 retries=1,
                 )
