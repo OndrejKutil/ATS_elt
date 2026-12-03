@@ -1,11 +1,6 @@
 ats:
-  target: dev
+  target: bq
   outputs:
-    dev:
-      type: duckdb
-      path: "{{ env_var('ATS_ROOT', '/home/pi/ATS_elt') }}/dbt/ats.duckdb"
-      threads: 4
-
     bq:
       type: bigquery
       method: service-account
