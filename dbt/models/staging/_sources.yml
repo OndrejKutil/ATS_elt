@@ -21,10 +21,10 @@ sources:
           location: "gs://ats-elt-raw/extracted/*"
           options:
             format: CSV
-            compression: "'GZIP'"
-            field_delimiter: "'\u00fe'"
-            quote: "''"
-            hive_partition_uri_prefix: "'gs://ats-elt-raw/extracted/'"
+            compression: GZIP
+            field_delimiter: "\u00fe"
+            quote: ""
+            hive_partition_uri_prefix: "gs://ats-elt-raw/extracted/"
           partitions:
             - name: dt
               data_type: date
