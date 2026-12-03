@@ -3,20 +3,17 @@ version: 2
 sources:
   - name: raw
     description: >
-      Raw extractor output. On DuckDB read straight off disk via
-      meta.external_location; on BigQuery via external tables over GCS,
+      Raw extractor output, read through BigQuery external tables over GCS,
       created by `dbt run-operation stage_external_sources`.
-    schema: "{{ 'ats' if target.type == 'bigquery' else 'main' }}"
+    schema: ats
     tables:
       - name: snapshots
         description: >
           One gzipped JSON file per company per run, partitioned by dt.
-          On BigQuery each file is read as ONE raw string (CSV with a
+          Each file is read as ONE raw string (CSV with a
           delimiter and quote that never occur): the job payload comes from
           companies we don't control and its shape varies, so BigQuery must
           not infer a schema from it. Staging parses it with JSON functions.
-        meta:
-          external_location: "read_json_auto('{{ env_var('ATS_ROOT', var('ats_root')) }}/data/extracted/dt=*/*.json.gz', hive_partitioning=true, union_by_name=true)"
         external:
           location: "gs://ats-elt-raw/extracted/*"
           options:
@@ -35,10 +32,8 @@ sources:
       - name: runs
         description: >
           One JSONL run log per run. Written by our own extractor, flat and
-          stable, so on BigQuery it gets an explicit schema: a change should
+          stable, so it gets an explicit schema: a change should
           fail loudly, not be inferred around.
-        meta:
-          external_location: "read_json_auto('{{ env_var('ATS_ROOT', var('ats_root')) }}/data/runs/*.jsonl')"
         external:
           location: "gs://ats-elt-raw/runs/*.jsonl"
           options:

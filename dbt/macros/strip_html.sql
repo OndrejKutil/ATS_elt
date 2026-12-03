@@ -21,15 +21,13 @@
          so survived stage 1 as escaped text.
       6. Normalise whitespace: non-breaking and zero-width characters to
          spaces, runs of spaces collapsed, blank runs capped at one.
-      7. Trim all leading/trailing whitespace. Done with a regex, not trim():
-         DuckDB's trim() removes only spaces, BigQuery's removes all
-         whitespace, so trim() would give different text per engine.
+      7. Trim all leading/trailing whitespace.
 
     Stage 5 runs after stripping on purpose: an entity-escaped "<" in prose
     becomes a literal "<" only once nothing is looking for tags any more, so it
     cannot be mistaken for markup and swallowed.
 
-    Engine differences (flags, raw strings) live in regex_replace_all.
+    Regex flags and raw-string quoting live in regex_replace_all.
 #}
 
 {% macro strip_html(expr) %}
@@ -80,6 +78,6 @@
 {%- set ns.sql = regex_replace_all(ns.sql, pattern, replacement) -%}
 {%- endfor -%}
 
-{#- 7. Trim, identically on both engines. -#}
+{#- 7. Trim. -#}
 {{ regex_replace_all(ns.sql, '^\\s+|\\s+$', "''") }}
 {%- endmacro %}

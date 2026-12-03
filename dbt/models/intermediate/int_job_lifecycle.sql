@@ -15,10 +15,22 @@ WITH lifecycle AS (
     SELECT
         job_id,
         any_value(company_slug) AS company_slug,
-        min(dt) AS first_seen,
-        max(dt) AS last_seen
+        min(dt)                 AS first_seen,
+        max(dt)                 AS last_seen
     FROM {{ ref('stg_job_snapshots') }}
-    GROUP BY 1
+    GROUP BY job_id
+
+),
+
+-- The most recent UTC date on which each company's board was really observed.
+last_observed AS (
+
+    SELECT
+        company_slug,
+        max(date(run_started_at, 'UTC')) AS last_observed_dt
+    FROM {{ ref('stg_run_log') }}
+    WHERE status IN ('ok', 'ok_empty')
+    GROUP BY company_slug
 
 )
 
@@ -27,13 +39,7 @@ SELECT
     l.company_slug,
     l.first_seen,
     l.last_seen,
-
-    EXISTS (
-        SELECT 1
-        FROM {{ ref('stg_run_log') }} AS r
-        WHERE r.company_slug = l.company_slug
-          AND r.status IN ('ok', 'ok_empty')
-          AND CAST(r.run_started_at AT TIME ZONE 'UTC' AS DATE) > l.last_seen
-    ) AS is_closed
-
+    coalesce(o.last_observed_dt > l.last_seen, false) AS is_closed
 FROM lifecycle AS l
+LEFT JOIN last_observed AS o
+    ON l.company_slug = o.company_slug

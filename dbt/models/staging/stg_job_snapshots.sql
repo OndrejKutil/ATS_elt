@@ -1,9 +1,8 @@
 {{
     config(
         materialized='incremental',
-        incremental_strategy=('insert_overwrite' if target.type == 'bigquery' else 'delete+insert'),
-        unique_key='dt',
-        partition_by=({'field': 'dt', 'data_type': 'date'} if target.type == 'bigquery' else none),
+        incremental_strategy='insert_overwrite',
+        partition_by={'field': 'dt', 'data_type': 'date'},
     )
 }}
 
@@ -14,15 +13,25 @@
 -- ~40 day average lifetime, the same content HTML would be rewritten ~40 times
 -- per posting. Instead this model carries content_hash, and the body lives once
 -- per distinct hash in stg_job_content.
+--
+-- Each raw row is one whole snapshot file as a JSON string; job is one element
+-- of its data.jobs array, still a JSON string, read with json_value().
 
 WITH unnested AS (
 
-    {{ snapshot_jobs() }}
+    SELECT
+        json_value(snap.raw, '$.run_id')                  AS run_id,
+        json_value(snap.raw, '$.company')                 AS company_slug,
+        snap.dt,
+        timestamp(json_value(snap.raw, '$.extracted_at')) AS extracted_at,
+        job
+    FROM {{ source('raw', 'snapshots') }} AS snap,
+        unnest(json_query_array(snap.raw, '$.data.jobs')) AS job
 
     {% if is_incremental() %}
-    -- Filter on dt, not on extracted_at: dt is a Hive partition column, so
-    -- DuckDB skips whole directories without opening the files inside them.
-    -- An equivalent timestamp filter would still read every file to evaluate.
+    -- Filter on dt, not on extracted_at: dt is the Hive partition column of
+    -- the external table, so BigQuery can skip whole GCS prefixes instead of
+    -- reading every file to evaluate a timestamp.
     WHERE snap.dt >= (SELECT max(dt) FROM {{ this }})
     {% endif %}
 
@@ -33,16 +42,16 @@ SELECT
     company_slug,
     dt,
     extracted_at,
-    {{ job_field('company_name') }} AS company_name,
-    {{ job_field('absolute_url') }} AS absolute_url,
-    {{ job_field('employment') }} AS employment,
-    {{ job_field('language') }} AS language,
-    cast({{ job_field('id') }} AS {{ dbt.type_bigint() }}) AS job_id,
-    {{ job_field('title') }} AS title,
+    json_value(job, '$.company_name')              AS company_name,
+    json_value(job, '$.absolute_url')              AS absolute_url,
+    json_value(job, '$.employment')                AS employment,
+    json_value(job, '$.language')                  AS language,
+    cast(json_value(job, '$.id') AS int64)         AS job_id,
+    json_value(job, '$.title')                     AS title,
     -- location.name can pack several locations into one string; split on the
     -- delimiters so downstream can unnest rather than pattern-match.
-    {{ split_locations(job_field('location.name')) }} AS location,
-    {{ to_utc_timestamp(job_field('updated_at')) }}      AS updated_at,
-    {{ to_utc_timestamp(job_field('first_published')) }} AS first_published,
-    {{ job_content_hash('job') }}            AS content_hash
+    {{ split_locations("json_value(job, '$.location.name')") }} AS location,
+    timestamp(json_value(job, '$.updated_at'))      AS updated_at,
+    timestamp(json_value(job, '$.first_published')) AS first_published,
+    {{ job_content_hash('job') }}                  AS content_hash
 FROM unnested

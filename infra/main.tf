@@ -28,6 +28,13 @@ resource "google_bigquery_dataset" "ats" {
   delete_contents_on_destroy = false
 }
 
+resource "google_bigquery_dataset" "ats_dev" {
+  dataset_id                 = "ats_dev"
+  location                   = "US-CENTRAL1"
+  delete_contents_on_destroy = false
+}
+
+
 resource "google_service_account" "pipeline" {
   account_id   = "ats-pipeline"
   display_name = "ATS pipeline (Raspberry Pi)"

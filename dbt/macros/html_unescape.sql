@@ -12,8 +12,12 @@
 
     Only the entities the archive actually contains are covered, plus the
     common punctuation ones. Arbitrary numeric entities are not decoded --
-    DuckDB has no built-in unescape and a general decoder is not expressible as
-    a plain expression; the observed data needs none beyond those listed.
+    BigQuery has no built-in unescape and a general decoder is not expressible
+    as a plain expression; the observed data needs none beyond those listed.
+
+    Characters are emitted into ordinary (non-raw) BigQuery string literals,
+    so the apostrophe is escaped with a backslash: BigQuery does not accept
+    the doubled '' form.
 #}
 
 {% macro html_unescape(expr) %}
@@ -22,8 +26,8 @@
     ('&gt;',     '>'),
     ('&quot;',   '"'),
     ('&#34;',    '"'),
-    ('&#39;',    "''"),
-    ('&apos;',   "''"),
+    ('&#39;',    "\\'"),
+    ('&apos;',   "\\'"),
     ('&nbsp;',   ' '),
     ('&#160;',   ' '),
     ('&mdash;',  '—'),

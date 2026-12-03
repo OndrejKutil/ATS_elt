@@ -1,7 +1,7 @@
 {{
     config(
         materialized='incremental',
-        incremental_strategy='delete+insert',
+        incremental_strategy='merge',
         unique_key='content_hash',
     )
 }}
@@ -11,20 +11,21 @@
 -- collapsed -- stg_job_snapshots keeps only the hash.
 --
 -- Insert-only: a hash's body is by definition identical every time it is seen,
--- so an existing row is never updated. first_seen_dt is the partition the hash
--- was first observed in, and doubles as the incremental watermark.
+-- so an existing row is never updated. The NOT IN filter below means the merge
+-- only ever inserts. first_seen_dt is the partition the hash was first observed
+-- in, and doubles as the incremental watermark.
 
 WITH unnested AS (
 
     SELECT
         snap.dt,
-        unnest(snap.data.jobs) AS job
-    FROM {{ source('raw', 'snapshots') }} AS snap
+        job
+    FROM {{ source('raw', 'snapshots') }} AS snap,
+        unnest(json_query_array(snap.raw, '$.data.jobs')) AS job
 
     {% if is_incremental() %}
-    -- Filter on dt, not on extracted_at: dt is a Hive partition column, so
-    -- DuckDB skips whole directories without opening the files inside them.
-    -- An equivalent timestamp filter would still read every file to evaluate.
+    -- Filter on dt, not on extracted_at: dt is the Hive partition column of
+    -- the external table, so BigQuery can skip whole GCS prefixes.
     WHERE snap.dt >= (SELECT max(first_seen_dt) FROM {{ this }})
     {% endif %}
 
@@ -33,13 +34,12 @@ WITH unnested AS (
 hashed AS (
 
     SELECT
-        {{ job_content_hash('job') }} AS content_hash,
-        dt                            AS first_seen_dt,
-        job.content                   AS content,
-        -- Names only, sorted, matching what job_content_hash() hashes: rows
-        -- sharing a hash therefore hold identical arrays here.
-        list_sort(list_transform(job.departments, x -> x.name)) AS departments,
-        list_sort(list_transform(job.offices, x -> x.name))     AS offices
+        {{ job_content_hash('job') }}         AS content_hash,
+        dt                                    AS first_seen_dt,
+        json_value(job, '$.content')          AS content,
+        -- Same macro the hash uses: rows sharing a hash hold identical arrays.
+        {{ sorted_names('job', 'departments') }} AS departments,
+        {{ sorted_names('job', 'offices') }}     AS offices
     FROM unnested
 
 )

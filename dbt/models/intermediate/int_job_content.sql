@@ -38,5 +38,5 @@ SELECT
     length(content_text)                       AS content_char_count,
     -- Cheap proxy for length that survives reformatting, for downstream
     -- filtering of stub postings ("apply here", and nothing else).
-    len(str_split_regex(trim(content_text), '\s+')) AS content_word_count
+    array_length(regexp_extract_all(content_text, r'\S+')) AS content_word_count
 FROM cleaned

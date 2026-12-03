@@ -3,9 +3,9 @@
 
 SELECT
     run_id,
-    slug                              AS company_slug,
+    slug                    AS company_slug,
     status,
     job_count,
     error,
-    {{ to_utc_timestamp('extracted_at') }} as run_started_at
+    timestamp(extracted_at) AS run_started_at
 FROM {{ source('raw', 'runs') }}

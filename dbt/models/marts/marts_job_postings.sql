@@ -14,6 +14,7 @@ WITH attributes_at_last_seen AS (
         content_hash,
         first_published
     FROM {{ ref('stg_job_snapshots') }}
+    WHERE TRUE  -- BigQuery has historically rejected QUALIFY without a WHERE/GROUP BY/HAVING
     QUALIFY row_number() OVER (
         PARTITION BY job_id, company_slug
         ORDER BY dt DESC
@@ -38,9 +39,9 @@ SELECT
     l.first_seen,
     l.last_seen,
     l.is_closed,
-    date_diff('day', l.first_seen, l.last_seen) + 1 AS days_observed,
+    date_diff(l.last_seen, l.first_seen, DAY) + 1 AS days_observed,
 
-    {{ dbt.current_timestamp() }} AS dbt_updated_at
+    current_timestamp() AS dbt_updated_at
 
 FROM {{ ref('int_job_lifecycle') }} AS l
 INNER JOIN attributes_at_last_seen AS p

@@ -26,3 +26,13 @@ ats:
       location: US-CENTRAL1
       threads: 4
       maximum_bytes_billed: 1000000000
+
+
+    bq_dev:
+      type: bigquery
+      method: oauth            # your gcloud login (ADC), quota project already ats-elt
+      project: ats-elt
+      dataset: ats_dev
+      location: US-CENTRAL1
+      threads: 4
+      maximum_bytes_billed: 1000000000
