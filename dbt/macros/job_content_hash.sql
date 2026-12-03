@@ -17,6 +17,10 @@
 #}
 
 {% macro job_content_hash(job) %}
+    {{ return(adapter.dispatch('job_content_hash')(job)) }}
+{% endmacro %}
+
+{% macro default__job_content_hash(job) %}
 md5(concat_ws('||',
     coalesce({{ job }}.title, ''),
     coalesce(regexp_replace(trim({{ job }}.content), '\s+', ' ', 'g'), ''),
@@ -25,4 +29,21 @@ md5(concat_ws('||',
     coalesce(array_to_string(list_sort(list_transform({{ job }}.offices, x -> x.name)), ','), ''),
     coalesce({{ job }}.absolute_url, '')
 ))
+{% endmacro %}
+
+{% macro bigquery__job_content_hash(job) %}
+to_hex(md5(array_to_string([
+    coalesce(json_value({{ job }}, '$.title'), ''),
+    coalesce(regexp_replace(trim(json_value({{ job }}, '$.content')), r'\s+', ' '), ''),
+    coalesce(array_to_string(array(
+        select x from unnest({{ split_locations("json_value(" ~ job ~ ", '$.location.name')") }}) x order by x
+    ), ','), ''),
+    coalesce(array_to_string(array(
+        select json_value(d, '$.name') from unnest(json_query_array({{ job }}, '$.departments')) d order by 1
+    ), ','), ''),
+    coalesce(array_to_string(array(
+        select json_value(o, '$.name') from unnest(json_query_array({{ job }}, '$.offices')) o order by 1
+    ), ','), ''),
+    coalesce(json_value({{ job }}, '$.absolute_url'), '')
+], '||')))
 {% endmacro %}

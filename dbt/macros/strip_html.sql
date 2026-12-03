@@ -21,21 +21,26 @@
          so survived stage 1 as escaped text.
       6. Normalise whitespace: non-breaking and zero-width characters to
          spaces, runs of spaces collapsed, blank runs capped at one.
+      7. Trim all leading/trailing whitespace. Done with a regex, not trim():
+         DuckDB's trim() removes only spaces, BigQuery's removes all
+         whitespace, so trim() would give different text per engine.
 
     Stage 5 runs after stripping on purpose: an entity-escaped "<" in prose
     becomes a literal "<" only once nothing is looking for tags any more, so it
     cannot be mistaken for markup and swallowed.
+
+    Engine differences (flags, raw strings) live in regex_replace_all.
 #}
 
 {% macro strip_html(expr) %}
 
 {#- 1. Two decode passes: the archive stores the body double-escaped. -#}
-{%- set decoded = html_unescape(html_unescape('trim(' ~ expr ~ ')')) -%}
+{%- set ns = namespace(sql = html_unescape(html_unescape('trim(' ~ expr ~ ')'))) -%}
 
 {#- 2. Embedded media and comments, contents included. -#}
-{%- set ns = namespace(sql = "regexp_replace(" ~ decoded ~ ", '<!--.*?-->', ' ', 'gs')") -%}
+{%- set ns.sql = regex_replace_all(ns.sql, '<!--.*?-->', "' '", 's') -%}
 {%- for tag in ['script', 'style', 'iframe', 'noscript', 'video', 'audio'] -%}
-{%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", '<" ~ tag ~ "\\b.*?</" ~ tag ~ "\\s*>', ' ', 'gis')" -%}
+{%- set ns.sql = regex_replace_all(ns.sql, '<' ~ tag ~ '\\b.*?</' ~ tag ~ '\\s*>', "' '", 'is') -%}
 {%- endfor -%}
 
 {#- 3. Structure -> whitespace. Replacements are SQL expressions rather than
@@ -53,11 +58,11 @@
                      "chr(10) || chr(10)")
 ] -%}
 {%- for pattern, replacement in structure -%}
-{%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", '" ~ pattern ~ "', " ~ replacement ~ ", 'gis')" -%}
+{%- set ns.sql = regex_replace_all(ns.sql, pattern, replacement, 'is') -%}
 {%- endfor -%}
 
 {#- 4. Everything still in angle brackets. -#}
-{%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", '<[^>]*>', '', 'gs')" -%}
+{%- set ns.sql = regex_replace_all(ns.sql, '<[^>]*>', "''", 's') -%}
 
 {#- 5. Entities that were prose, not markup. -#}
 {%- set ns.sql = html_unescape(ns.sql) -%}
@@ -72,8 +77,9 @@
     ("\\n{3,}",                                 "chr(10) || chr(10)")
 ] -%}
 {%- for pattern, replacement in whitespace -%}
-{%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", '" ~ pattern ~ "', " ~ replacement ~ ", 'g')" -%}
+{%- set ns.sql = regex_replace_all(ns.sql, pattern, replacement) -%}
 {%- endfor -%}
 
-trim({{ ns.sql }})
+{#- 7. Trim, identically on both engines. -#}
+{{ regex_replace_all(ns.sql, '^\\s+|\\s+$', "''") }}
 {%- endmacro %}

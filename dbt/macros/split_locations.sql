@@ -9,5 +9,14 @@
 #}
 
 {% macro split_locations(expr) %}
-str_split(regexp_replace(trim({{ expr }}), '\s*[|;]\s*', ';', 'g'), ';')
+    {{ return(adapter.dispatch('split_locations')(expr)) }}
+{% endmacro %}
+
+
+{% macro default__split_locations(expr) %}
+    str_split(regexp_replace(trim({{ expr }}), '\s*[|;]\s*', ';', 'g'), ';')
+{% endmacro %}
+
+{% macro bigquery__split_locations(expr) %}
+    split(regexp_replace(trim({{ expr }}), r'\s*[|;]\s*', ';'), ';')
 {% endmacro %}

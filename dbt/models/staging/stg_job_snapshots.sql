@@ -1,8 +1,9 @@
 {{
     config(
         materialized='incremental',
-        incremental_strategy='delete+insert',
+        incremental_strategy=('insert_overwrite' if target.type == 'bigquery' else 'delete+insert'),
         unique_key='dt',
+        partition_by=({'field': 'dt', 'data_type': 'date'} if target.type == 'bigquery' else none),
     )
 }}
 
@@ -16,13 +17,7 @@
 
 WITH unnested AS (
 
-    SELECT
-        snap.run_id,
-        snap.company                           AS company_slug,
-        snap.dt,
-        CAST(snap.extracted_at AS TIMESTAMPTZ) AS extracted_at,
-        unnest(snap.data.jobs)                 AS job
-    FROM {{ source('raw', 'snapshots') }} AS snap
+    {{ snapshot_jobs() }}
 
     {% if is_incremental() %}
     -- Filter on dt, not on extracted_at: dt is a Hive partition column, so
@@ -38,16 +33,16 @@ SELECT
     company_slug,
     dt,
     extracted_at,
-    job.company_name                         AS company_name,
-    job.absolute_url                         AS absolute_url,
-    job.employment                           AS employment,
-    job.language                             AS language,
-    job.id                                   AS job_id,
-    job.title                                AS title,
+    {{ job_field('company_name') }} AS company_name,
+    {{ job_field('absolute_url') }} AS absolute_url,
+    {{ job_field('employment') }} AS employment,
+    {{ job_field('language') }} AS language,
+    cast({{ job_field('id') }} AS {{ dbt.type_bigint() }}) AS job_id,
+    {{ job_field('title') }} AS title,
     -- location.name can pack several locations into one string; split on the
     -- delimiters so downstream can unnest rather than pattern-match.
-    {{ split_locations('job.location.name') }} AS location,
-    CAST(job.updated_at AS TIMESTAMPTZ)      AS updated_at,
-    CAST(job.first_published AS TIMESTAMPTZ) AS first_published,
+    {{ split_locations(job_field('location.name')) }} AS location,
+    {{ to_utc_timestamp(job_field('updated_at')) }}      AS updated_at,
+    {{ to_utc_timestamp(job_field('first_published')) }} AS first_published,
     {{ job_content_hash('job') }}            AS content_hash
 FROM unnested
