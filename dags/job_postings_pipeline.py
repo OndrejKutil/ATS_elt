@@ -3,7 +3,7 @@ from airflow.sdk import DAG
 from airflow.providers.standard.operators.bash import BashOperator
 
 with DAG(
-    dag_id="run_ext_and_dbt_build",
+    dag_id="job_postings_pipeline",
     start_date=pendulum.datetime(2026, 11, 1, tz="Europe/Prague"),
     schedule="0 7 * * *",
     catchup=False,
@@ -36,6 +36,7 @@ with DAG(
                 bash_command="uv run dbt build", 
                 cwd="/home/pi/ATS_elt/dbt/",
                 execution_timeout=pendulum.duration(minutes=30),
+                retries=1,
                 )
 
-    extractor >> [gcp_upload, dbt_build]
+    extractor >> gcp_upload >> dbt_build
