@@ -25,8 +25,9 @@ WITH unnested AS (
 
     {% if is_incremental() %}
     -- Filter on dt, not on extracted_at: dt is the Hive partition column of
-    -- the external table, so BigQuery can skip whole GCS prefixes.
-    WHERE snap.dt >= (SELECT max(first_seen_dt) FROM {{ this }})
+    -- the external table, so BigQuery can skip whole GCS prefixes. The
+    -- watermark is inlined as a literal: a subquery would disable pruning.
+    WHERE snap.dt >= {{ incremental_watermark('first_seen_dt') }}
     {% endif %}
 
 ),

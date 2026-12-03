@@ -31,8 +31,9 @@ WITH unnested AS (
     {% if is_incremental() %}
     -- Filter on dt, not on extracted_at: dt is the Hive partition column of
     -- the external table, so BigQuery can skip whole GCS prefixes instead of
-    -- reading every file to evaluate a timestamp.
-    WHERE snap.dt >= (SELECT max(dt) FROM {{ this }})
+    -- reading every file to evaluate a timestamp. The watermark is inlined as
+    -- a literal: a subquery here would disable pruning on the external table.
+    WHERE snap.dt >= {{ incremental_watermark('dt') }}
     {% endif %}
 
 )
