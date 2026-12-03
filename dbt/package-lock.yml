@@ -1,5 +1,8 @@
 packages:
   - name: dbt_utils
     package: dbt-labs/dbt_utils
-    version: 1.4.1
-sha1_hash: a4da77dcded39caf20bd661f0098cbffd9735800
+    version: 1.4.2
+  - name: dbt_external_tables
+    package: dbt-labs/dbt_external_tables
+    version: 0.12.4
+sha1_hash: 6ae570972499cea8ce75a3e67710c089631f8470

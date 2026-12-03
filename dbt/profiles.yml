@@ -5,3 +5,24 @@ ats:
       type: duckdb
       path: "{{ env_var('ATS_ROOT', '/home/pi/ATS_elt') }}/dbt/ats.duckdb"
       threads: 4
+
+    bq:
+      type: bigquery
+      method: service-account
+      keyfile: /home/pi/.config/ats/sa-key.json
+      project: ats-elt
+      dataset: ats
+      location: US-CENTRAL1
+      threads: 4
+      maximum_bytes_billed: 1000000000   # 1 GB per query; above that it fails, not bills
+      job_execution_timeout_seconds: 300
+
+      
+    bq_admin:
+      type: bigquery
+      method: oauth            # your gcloud login (ADC), quota project already ats-elt
+      project: ats-elt
+      dataset: ats
+      location: US-CENTRAL1
+      threads: 4
+      maximum_bytes_billed: 1000000000
