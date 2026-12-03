@@ -39,6 +39,7 @@ with DAG(
                 bash_command="uv run dbt build", 
                 cwd="/home/pi/ATS_elt/dbt/",
                 env={"DBT_MAX_BYTES_BILLED": "{{ params.max_bytes_billed }}"},
+                append_env=True,
                 execution_timeout=pendulum.duration(minutes=30),
                 retries=1,
                 )
