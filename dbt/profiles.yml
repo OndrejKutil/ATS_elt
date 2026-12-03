@@ -28,11 +28,13 @@ ats:
       maximum_bytes_billed: 1000000000
 
 
-    bq_dev:
+    bq:
       type: bigquery
-      method: oauth            # your gcloud login (ADC), quota project already ats-elt
+      method: service-account
+      keyfile: /home/pi/.config/ats/sa-key.json
       project: ats-elt
-      dataset: ats_dev
+      dataset: ats-dev
       location: US-CENTRAL1
       threads: 4
-      maximum_bytes_billed: 1000000000
+      maximum_bytes_billed: 1000000000   # 1 GB per query; above that it fails, not bills
+      job_execution_timeout_seconds: 300
