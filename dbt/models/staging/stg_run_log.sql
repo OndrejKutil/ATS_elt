@@ -7,5 +7,5 @@ SELECT
     status,
     job_count,
     error,
-    CAST(extracted_at AS TIMESTAMPTZ) AS run_started_at
+    {{ to_utc_timestamp('extracted_at') }} as run_started_at
 FROM {{ source('raw', 'runs') }}
