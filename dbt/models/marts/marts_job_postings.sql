@@ -17,7 +17,7 @@ WITH attributes_at_last_seen AS (
     WHERE TRUE  -- BigQuery has historically rejected QUALIFY without a WHERE/GROUP BY/HAVING
     QUALIFY row_number() OVER (
         PARTITION BY job_id, company_slug
-        ORDER BY dt DESC
+        ORDER BY dt DESC, extracted_at DESC
     ) = 1
 
 ),
