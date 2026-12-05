@@ -1,6 +1,6 @@
-"""Extract job postings from Greenhouse job boards.
+"""Extract job postings from Greenhouse and Ashby job boards.
 
-One run fetches every verified company in companies.json and writes two things:
+One run fetches every verified company in companies.json and writes three things:
 
   data/extracted/dt=YYYY-MM-DD/<slug>__<run_id>.json.gz  one snapshot per company
   data/runs/<run_id>.jsonl                               one log row per company
@@ -8,6 +8,11 @@ One run fetches every verified company in companies.json and writes two things:
 
 Snapshots and log rows share a run_id, which is what lets downstream models
 join "what the board looked like" to "how the fetch went".
+
+Each snapshot records which ATS it came from ("ats"), because the job payload
+differs per ATS and staging parses each one separately. The run log does not:
+company slugs are unique across ATSes, and the run log's BigQuery table has an
+explicit schema that a new field would break.
 
 dt is the UTC date of the run's start, so every file from one run lands in a
 single partition even if the run straddles midnight. The run_id in the
@@ -18,9 +23,9 @@ import asyncio
 import gzip
 import json
 import os
+import sys
 import threading
 import uuid
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,12 +41,17 @@ COMPANIES_JSON_PATH: Path = REPO_ROOT / "companies.json"
 EXTRACTED_DIR_PATH: Path = DATA_DIR_PATH / "extracted"
 RUNS_DIR_PATH: Path = DATA_DIR_PATH / "runs"
 
-GREENHOUSE_BOARD_URL = "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true"
+# Both APIs return {"jobs": [...]}, so job counting and the ok / ok_empty
+# distinction below work the same for either.
+BOARD_URLS = {
+    "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true",
+    "ashby": "https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true",
+}
 REQUEST_TIMEOUT_SECONDS = 10
 
 
 class Extractor:
-    """Fetches every verified company's Greenhouse board and records the run.
+    """Fetches every verified company's job board and records the run.
 
     One instance runs one extraction at a time: run() stamps the run's id,
     start time and log path onto the instance, and the worker methods read
@@ -77,20 +87,34 @@ class Extractor:
     # Company list
     # ------------------------------------------------------------------
 
-    def _get_companies(self) -> list[str]:
-        """Return the slugs of every company marked verified in companies.json.
+    def _get_companies(self) -> list[tuple[str, str]]:
+        """Return (slug, ats) for every company marked verified in companies.json.
 
-        Unverified entries are alternative slugs kept around for retrying
-        boards that did not resolve, so they are skipped here.
+        Entries without an "ats" field are Greenhouse, the original source.
+        Unverified entries are slugs kept for the record (tried and failed, or
+        retired), so they are skipped here.
         """
         with open(self.companies_json_path, "r") as f:
             payload: dict = json.load(f)
 
-        return [
-            company.get("slug")
+        companies = [
+            (company["slug"], company.get("ats", "greenhouse"))
             for company in payload.get("companies")
             if company.get("verified") is True
         ]
+
+        # company_slug is the key everywhere downstream (run log, lifecycle,
+        # marts), so it must stay unique across ATSes, not just within one.
+        slugs = [slug for slug, _ in companies]
+        duplicates = {s for s in slugs if slugs.count(s) > 1}
+        if duplicates:
+            raise ValueError(f"Duplicate slugs in companies.json: {sorted(duplicates)}")
+
+        unknown = {ats for _, ats in companies if ats not in BOARD_URLS}
+        if unknown:
+            raise ValueError(f"Unknown ats in companies.json: {sorted(unknown)}")
+
+        return companies
 
     # ------------------------------------------------------------------
     # Fetching and writing one company's snapshot
@@ -105,7 +129,7 @@ class Extractor:
             )
         return response.json()
 
-    def _write_sync(self, result: dict, slug: str) -> None:
+    def _write_sync(self, result: dict, slug: str, ats: str) -> None:
         """Write one company's snapshot, gzipped, into the run's dt partition."""
         # No lock: every company writes its own path, so threads never share a file.
         now = datetime.now(timezone.utc).isoformat()
@@ -115,6 +139,7 @@ class Extractor:
         output = {
             "run_id": self.run_id,
             "company": slug,
+            "ats": ats,
             "extracted_at": now,
             "data": result,
         }
@@ -135,12 +160,14 @@ class Extractor:
         os.replace(tmp_path, final_path)
 
         # The rename itself lives in the directory, not the file, so it needs
-        # its own fsync to survive power loss.
-        dir_fd = os.open(self.partition_dir, os.O_RDONLY)
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
+        # its own fsync to survive power loss. POSIX only: Windows cannot open
+        # a directory as a file, and NTFS journals the rename itself.
+        if os.name == "posix":
+            dir_fd = os.open(self.partition_dir, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
 
     # ------------------------------------------------------------------
     # Run log
@@ -218,7 +245,7 @@ class Extractor:
     # Orchestration
     # ------------------------------------------------------------------
 
-    def _fetch_write_sync(self, url: str, slug: str) -> int:
+    def _fetch_write_sync(self, url: str, slug: str, ats: str) -> int:
         """Fetch, persist and log one company. Runs in a worker thread.
 
         The log row is written here, the instant the outcome is known, rather
@@ -227,7 +254,7 @@ class Extractor:
         """
         try:
             data = self._fetch_sync(url)
-            self._write_sync(data, slug)
+            self._write_sync(data, slug, ats)
             job_count = len(data.get("jobs") or [])
             # ok_empty means the board was read successfully and was empty --
             # a genuine "no open roles", not a failed fetch. Downstream models
@@ -255,17 +282,21 @@ class Extractor:
         self.partition_dir = self.extracted_dir_path / f"dt={self.run_dt}"
         self.partition_dir.mkdir(parents=True, exist_ok=True)
 
-        companies_slugs = self._get_companies()
-        urls = [GREENHOUSE_BOARD_URL.format(slug=slug) for slug in companies_slugs]
+        companies = self._get_companies()
 
         # Claim the run before doing any work, so an aborted run still leaves
         # evidence it started and how many companies it meant to cover.
-        self._write_run_meta(len(companies_slugs), completed=False)
+        self._write_run_meta(len(companies), completed=False)
 
         # requests is blocking, so each company runs on its own thread.
         tasks = [
-            asyncio.to_thread(self._fetch_write_sync, url, slug)
-            for url, slug in zip(urls, companies_slugs)
+            asyncio.to_thread(
+                self._fetch_write_sync,
+                BOARD_URLS[ats].format(slug=slug),
+                slug,
+                ats,
+            )
+            for slug, ats in companies
         ]
 
         results = await tqdm_asyncio.gather(
@@ -275,9 +306,10 @@ class Extractor:
             return_exceptions=True,
         )
 
+        # gather preserves input order, so results line up with companies.
         failures = [
             (slug, error)
-            for slug, error in zip(companies_slugs, results)
+            for (slug, _), error in zip(companies, results)
             if isinstance(error, Exception)
         ]
         if failures:
@@ -286,7 +318,7 @@ class Extractor:
                 print(f"  {slug}: {error}")
 
         # Only now is the run known to be complete.
-        self._write_run_meta(len(companies_slugs), completed=True, results=results)
+        self._write_run_meta(len(companies), completed=True, results=results)
 
         return results
 

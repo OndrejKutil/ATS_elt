@@ -24,7 +24,12 @@ WITH cleaned AS (
         first_seen_dt,
         departments,
         offices,
-        {{ strip_html('content') }} AS content_text
+        CASE content_format
+            -- Ashby's plain text needs only its blank-line runs capped, to
+            -- match the paragraph spacing strip_html produces for Greenhouse.
+            WHEN 'plain' THEN trim(regexp_replace(content, r'\n{3,}', '\n\n'))
+            ELSE {{ strip_html('content') }}
+        END AS content_text
     FROM {{ ref('stg_job_content') }}
 
 )

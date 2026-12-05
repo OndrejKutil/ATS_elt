@@ -14,11 +14,11 @@ WITH lifecycle AS (
 
     SELECT
         job_id,
-        any_value(company_slug) AS company_slug,
+        company_slug,
         min(dt)                 AS first_seen,
         max(dt)                 AS last_seen
     FROM {{ ref('stg_job_snapshots') }}
-    GROUP BY job_id
+    GROUP BY job_id, company_slug
 
 ),
 
