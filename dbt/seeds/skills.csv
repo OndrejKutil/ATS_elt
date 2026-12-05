@@ -1,0 +1,2 @@
+skill,category,pattern
+dbt,data transformation,\bdbt\b
