@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: skills
+    description: Skills tracked in posting text. pattern is RE2, matched against lower(content_text).
+    config:
+      column_types: {skill: string, category: string, pattern: string}
+    columns:
+      - name: skill
+        tests: [unique, not_null]
+      - name: pattern
+        tests: [not_null]
+
+  - name: roles
+    description: Role classification from title. Lowest priority wins; no match = 'other'.
+    config:
+      column_types: {role: string, priority: int64, pattern: string}
+    columns:
+      - name: role
+        tests: [unique, not_null]
+      - name: priority
+        tests: [unique, not_null]

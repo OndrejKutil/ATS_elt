@@ -20,6 +20,31 @@ WITH attributes_at_last_seen AS (
         ORDER BY dt DESC
     ) = 1
 
+),
+
+role_match AS (
+    SELECT
+        p.job_id,
+        p.company_slug,
+        r.role
+    FROM attributes_at_last_seen AS p
+    INNER JOIN {{ ref('roles') }} AS r
+        ON regexp_contains(lower(p.title), r.pattern)
+    WHERE TRUE
+    QUALIFY row_number() OVER (
+        PARTITION BY p.job_id, p.company_slug
+        ORDER BY r.priority
+    ) = 1
+),
+
+skills_array AS (
+
+    SELECT
+        content_hash,
+        array_agg(skill ORDER BY skill) AS skills
+    FROM {{ ref('int_content_skills') }}
+    GROUP BY content_hash
+
 )
 
 SELECT
@@ -29,6 +54,8 @@ SELECT
     p.title,
     p.absolute_url,
     p.employment,
+    coalesce(rm.role, 'other') AS role,
+    coalesce(sa.skills, []) AS skills,
     p.language,
     p.location,
     p.first_published,
@@ -40,6 +67,7 @@ SELECT
     l.last_seen,
     l.is_closed,
     date_diff(l.last_seen, l.first_seen, DAY) + 1 AS days_observed,
+    p.content_hash,
 
     current_timestamp() AS dbt_updated_at
 
@@ -49,3 +77,8 @@ INNER JOIN attributes_at_last_seen AS p
     AND l.company_slug = p.company_slug
 LEFT JOIN {{ ref('int_job_content') }} AS c
     ON p.content_hash = c.content_hash
+LEFT JOIN role_match AS rm
+    ON  l.job_id       = rm.job_id
+    AND l.company_slug = rm.company_slug
+LEFT JOIN skills_array AS sa
+    ON p.content_hash = sa.content_hash

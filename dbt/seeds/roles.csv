@@ -1,0 +1,6 @@
+role,priority,pattern
+analytics engineer,1,analytics engineer
+data engineer,2,data engineer|data platform engineer|data infrastructure|engineer.*(?:analytics infrastructure|data warehouse)|etl developer
+data scientist / ml,3,data scien|machine learning|\bml engineer
+other,4,engineer|consultant|partner|strateg
+data analyst / bi,5,data analyst|bi analyst|business intelligence|bi developer|product analyst|reporting analyst|\banalytics\b

@@ -1,2 +1,31 @@
 skill,category,pattern
-dbt,data transformation,\bdbt\b
+SQL,language,\bsql\b
+Python,language,\bpython\b
+R,language,(?:^|[^a-z0-9&])r(?:[ /)]|$)
+Scala,language,\bscala\b
+Java,language,\bjava\b
+dbt,transformation,\bdbt\b
+Spark,processing,\b(?:py)?spark\b
+Databricks,platform,\bdatabricks\b
+Kafka,streaming,\bkafka\b
+Flink,streaming,\bflink\b
+Airflow,orchestration,\bairflow\b
+Dagster,orchestration,\bdagster\b
+Snowflake,warehouse,\bsnowflake\b
+BigQuery,warehouse,\bbig\s?query\b
+Redshift,warehouse,\bredshift\b
+ClickHouse,warehouse,\bclickhouse\b
+PostgreSQL,database,\bpostgres(?:ql)?\b
+AWS,cloud,\baws\b|amazon web services
+GCP,cloud,\bgcp\b|google cloud
+Azure,cloud,\bazure\b
+Terraform,infrastructure,\bterraform\b
+Docker,infrastructure,\bdocker\b
+Kubernetes,infrastructure,\bkubernetes\b|\bk8s\b
+Tableau,bi,\btableau\b
+Looker,bi,\blooker\b
+Power BI,bi,\bpower\s?bi\b
+Data modelling,practice,data model(?:l)?ing|dimensional model|star schema|kimball
+CI/CD,practice,\bci\s?/\s?cd\b|continuous integration
+Machine learning,ml,machine learning|\bml\b
+LLMs,ml,\bllms?\b|generative ai|\bgenai\b|large language model
